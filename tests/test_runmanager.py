@@ -53,7 +53,20 @@ def test_apply_recipe_places_atoms_in_reaction_frame(arranged_tmp_path, monkeypa
     # Place uses the first recipe-frame time, even if KMC chose a later time.
     manager.kmcresult = KMCAccept(recipe, None, 0.0, last_time)
     manager.iteration = 0
-    manager.config = SimpleNamespace(reaction_frame_whole_molecules=False)
+    # _apply_recipe reads the charge options before the steps; use the
+    # schema defaults.
+    manager.config = SimpleNamespace(
+        reaction_frame_whole_molecules=False,
+        changer=SimpleNamespace(
+            apply_recipe=SimpleNamespace(
+                charges=SimpleNamespace(
+                    template_tolerance=1e-3,
+                    conservation_tolerance=1e-3,
+                    conservation_check="warn",
+                )
+            )
+        ),
+    )
     manager.top = MagicMock()
     manager.latest_files = {
         "tpr": arranged_tmp_path / "pull.tpr",
@@ -92,7 +105,9 @@ def test_apply_recipe_places_atoms_in_reaction_frame(arranged_tmp_path, monkeypa
     class PlacementsFinished(Exception):
         pass
 
-    manager.top.prepare_product_parameters.side_effect = PlacementsFinished
+    # Stop at the topology update after the last step (no Relax in the
+    # recipe), so only the placements run.
+    manager.top.update_all.side_effect = PlacementsFinished
     with pytest.raises(PlacementsFinished):
         manager._apply_recipe(files)
 
