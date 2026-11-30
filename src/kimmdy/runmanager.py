@@ -1605,7 +1605,9 @@ class RunManager:
                 relax_task = Task(
                     self,
                     f=place_atom,
-                    kwargs={"step": step, "ttime": None},
+                    # The input TRR is no longer truncated at the reaction time.
+                    # Use the same frame as the reaction GRO and Place coordinates.
+                    kwargs={"step": step, "ttime": ttime},
                     out="place_atom",
                 )
                 place_files = relax_task()
