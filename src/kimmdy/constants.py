@@ -126,15 +126,17 @@ ATOMTYPE_BONDORDER = {
         "HO",
         "H0",
         "HP",
+        "HB",
         "O",
         "O2",
+        "OB",
         "Cl",
         "Na",
         "I",
         "F",
         "Br",
     ): 1,
-    ("NB", "NC", "OW", "OH", "OS", "SH", "S"): 2,
+    ("NB", "NC", "OW", "OH", "OS", "SH", "S", "O3"): 2,
     (
         "C",
         "CN",
@@ -154,8 +156,10 @@ ATOMTYPE_BONDORDER = {
         "NA",
         "N*",
         "N2",
+        "C5",
+        "C6",
     ): 3,
-    ("CT", "N3", "P", "SO"): 4,
+    ("CT", "N3", "P", "SO", "C1", "C3", "C4", "C7", "C8", "C9"): 4,
 }
 
 
@@ -224,6 +228,21 @@ ATOMTYPE_BONDORDER_FLAT = {
     "CT": frozenset({4}),
     "P": frozenset({4}),
     "SO": frozenset({4}),
+    # a99SB-disp (Robustelli et al. 2018) types not in AMBER99SB: backbone H and
+    # carbonyl O (HB, OB; own types for their [ nonbond_params ]), Thr OG1 (O3),
+    # Asn/Asp CG (C5, C6) and sp3 carbons with own torsions (C1 Gly CA, C3 Ile CG2,
+    # C4 Leu CG, C7 Pro CA, C8 Ser/Thr/Val CB, C9 Gln/Glu/Lys CG)
+    "HB": frozenset({0, 1}),
+    "OB": frozenset({0, 1}),
+    "O3": frozenset({2}),
+    "C5": frozenset({3}),
+    "C6": frozenset({3}),
+    "C1": frozenset({4}),
+    "C3": frozenset({4}),
+    "C4": frozenset({4}),
+    "C7": frozenset({4}),
+    "C8": frozenset({4}),
+    "C9": frozenset({4}),
 }
 
 AA3 = [
