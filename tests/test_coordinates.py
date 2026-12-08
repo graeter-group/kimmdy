@@ -127,6 +127,94 @@ def test_place_atom(arranged_tmp_path):
     assert coords == step.new_coords
 
 
+@pytest.mark.parametrize(
+    "reaction_time, expected_frame, warn",
+    [
+        (32.0, 0, True),  # nearer the earlier frame
+        (38.0, 1, True),  # nearer the later frame, not the last trajectory frame
+        (35.0, 0, True),  # tie: choose the earlier frame
+        (20.0, 0, True),  # before the trajectory
+        (110.0, 2, True),  # after the trajectory
+        (40.0, 1, False),
+        (40.0 + 1e-6, 1, False),  # within the existing time tolerance
+        (None, 2, False),  # retain last-frame behavior without a requested time
+    ],
+)
+def test_place_atom_selects_nearest_frame_and_preserves_placements(
+    arranged_tmp_path, caplog, reaction_time, expected_frame, warn
+):
+    source = mda.Universe(
+        str(arranged_tmp_path / "pull.tpr"),
+        str(arranged_tmp_path / "pull.trr"),
+    )
+    original = source.atoms.positions.copy()
+    times = [30.0, 40.0, 100.0]
+    trajectory_path = arranged_tmp_path / "sparse_frames.trr"
+    with mda.Writer(str(trajectory_path), n_atoms=source.atoms.n_atoms) as writer:
+        for index, time in enumerate(times):
+            source.trajectory.ts.time = time
+            source.atoms.positions = original + index * np.array([5.0, 6.0, 7.0])
+            writer.write(source.atoms)
+
+    inputs = {"tpr": arranged_tmp_path / "pull.tpr", "trr": trajectory_path}
+    # Compare against the persisted input frame, including its initial TRR
+    # precision and unit conversion, rather than the pre-write float64 sum.
+    reference = mda.Universe(str(inputs["tpr"]), str(trajectory_path))
+    reference.trajectory[expected_frame]
+    assert reference.trajectory.ts.time == pytest.approx(times[expected_frame])
+    expected = reference.atoms.positions.copy()
+    reference.trajectory.close()
+
+    files = TaskFiles(inputs.get, outputdir=arranged_tmp_path / "first_place")
+    files.outputdir.mkdir()
+    first = Place(id_to_place="1", new_coords=(1.0, 2.0, 3.0))
+    # KIMMDY logging configuration stops propagation to pytest's root handler.
+    # Capture directly, avoiding duplicate records when this test runs alone.
+    original_propagation = files.logger.propagate
+    files.logger.addHandler(caplog.handler)
+    files.logger.propagate = False
+    try:
+        with caplog.at_level(logging.WARNING, logger=files.logger.name):
+            place_atom(files, first, ttime=reaction_time)
+    finally:
+        files.logger.removeHandler(caplog.handler)
+        files.logger.propagate = original_propagation
+    messages = [
+        record.getMessage()
+        for record in caplog.records
+        if "using nearest TRR frame" in record.getMessage()
+    ]
+    assert len(messages) == int(warn)
+    if warn:
+        assert f"requested reaction time {reaction_time:g} ps" in messages[0]
+        assert str(trajectory_path) in messages[0]
+        assert f"at {times[expected_frame]:g} ps" in messages[0]
+        difference = abs(times[expected_frame] - reaction_time)
+        assert f"difference {difference:g} ps" in messages[0]
+
+    # A second placement must use the first placement's single-frame output.
+    # Write into another directory to avoid overwriting an open input TRR.
+    files.outputdir = arranged_tmp_path / "second_place"
+    files.outputdir.mkdir()
+    second = Place(id_to_place="2", new_coords=(4.0, 5.0, 6.0))
+    place_atom(files, second, ttime=reaction_time)
+    result = mda.Universe(str(inputs["tpr"]), str(files.output["trr"]))
+    expected[0], expected[1] = first.new_coords, second.new_coords
+    assert len(result.trajectory) == 1
+    assert result.trajectory[0].time == pytest.approx(times[expected_frame])
+    # Each placement writes and rereads float32 coordinates with Angstrom/nm
+    # conversions. Allow rounding from those two round trips, scaled by value.
+    np.testing.assert_allclose(
+        result.atoms.positions, expected,
+        rtol=4 * np.finfo(np.float32).eps, atol=1e-6,
+    )
+    # Check both explicit targets separately with a tight absolute tolerance.
+    np.testing.assert_allclose(
+        result.atoms.positions[:2], [first.new_coords, second.new_coords],
+        rtol=0, atol=1e-6,
+    )
+
+
 def test_plumed_break(arranged_tmp_path):
     """
     test plumed changes
