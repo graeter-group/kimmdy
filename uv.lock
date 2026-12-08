@@ -1619,6 +1619,7 @@ version = "1.2.0"
 source = { editable = "plugins/kimmdy-hat" }
 dependencies = [
     { name = "ase" },
+    { name = "h5py" },
     { name = "kimmdy" },
     { name = "mdanalysis" },
     { name = "numpy" },
@@ -1636,6 +1637,7 @@ mace = [
 [package.metadata]
 requires-dist = [
     { name = "ase" },
+    { name = "h5py", specifier = ">=3.8" },
     { name = "kimmdy" },
     { name = "mace-torch", marker = "extra == 'mace'" },
     { name = "mdanalysis", specifier = ">=2.5.0" },
