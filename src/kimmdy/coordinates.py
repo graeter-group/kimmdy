@@ -68,7 +68,12 @@ def to_pairkey(key: BondId | AngleId | DihedralId) -> tuple[str, str]:
 def place_atom(
     files: TaskFiles, step: Place, ttime: Optional[float] = None
 ) -> TaskFiles:
-    """Place an atom to new coords at the last time point of the trajectory"""
+    """Place an atom in the nearest TRR frame, or the last if no time is given.
+
+    XTC-derived reaction times may fall between full-system TRR frames. Keep
+    the selected TRR timestamp and warn when the mismatch exceeds 1e-5 ps.
+    Equidistant frames are resolved in favor of the earlier time.
+    """
     logger = files.logger
     logger.info("Starting place_atom task")
     logger.debug(step)
@@ -82,19 +87,26 @@ def place_atom(
 
     u = mda.Universe(str(tpr), str(trr), topology_format="tpr", format="trr")
 
-    for ts in u.trajectory[::-1]:
-        if ttime is not None:
-            if abs(ts.time - ttime) > 1e-5:  # 0.01 fs
-                continue
-        atm_move = u.select_atoms(f"index {step.ix_to_place}")
-        atm_move[0].position = step.new_coords
-
-        break
+    if ttime is None:
+        u.trajectory[-1]
     else:
-        raise LookupError(
-            f"Did not find time {ttime} in trajectory "
-            f"with length {u.trajectory[-1].time}"
+        difference, selected_time, frame = min(
+            (abs(ts.time - ttime), ts.time, ts.frame) for ts in u.trajectory
         )
+        u.trajectory[frame]
+        if difference > 1e-5:  # 0.01 fs
+            logger.warning(
+                "No TRR frame matches requested reaction time %.8g ps in %s; "
+                "using nearest TRR frame at %.8g ps (difference %.8g ps). "
+                "The placement target may come from a different frame.",
+                ttime,
+                trr,
+                selected_time,
+                difference,
+            )
+
+    atm_move = u.select_atoms(f"index {step.ix_to_place}")
+    atm_move[0].position = step.new_coords
 
     trr_out = files.outputdir / "coord_mod.trr"
     gro_out = files.outputdir / "coord_mod.gro"
