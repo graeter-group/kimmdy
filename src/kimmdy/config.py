@@ -117,6 +117,7 @@ CASE_SENSITIVE_OPTIONS = {
     "product_template_itp_glob",
     "bond_selection",
     "bond_exclude",
+    "model_tag",  # kimmdy-hat model registry tags are case-sensitive
 }
 
 
