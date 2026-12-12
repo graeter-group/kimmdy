@@ -118,3 +118,41 @@ def test_apply_recipe_places_atoms_in_reaction_frame(arranged_tmp_path, monkeypa
     assert len(result.trajectory) == 1
     assert result.trajectory[0].time == pytest.approx(reaction_time)
     np.testing.assert_allclose(result.atoms.positions, expected, rtol=0, atol=1e-5)
+
+
+def test_run_md_passes_gro_as_restraint_reference(tmp_path, monkeypatch):
+    """grompp gets the -c coordinates as -r: GROMACS >= 2018 stops without -r
+    when position restraints are active."""
+    mdp = tmp_path / "md.mdp"
+    mdp.write_text("")
+    manager = object.__new__(runmanager.RunManager)
+    manager.config = SimpleNamespace(
+        mds=SimpleNamespace(
+            attr=lambda name: SimpleNamespace(mdp=mdp, use_plumed=False)
+        ),
+        grompp_prefix=None,
+        gromacs_alias="gmx",
+        mdrun_prefix=None,
+        gmx_mdrun_flags="",
+    )
+    manager.timeinfos = {"md": SimpleNamespace(trr_nst=None)}
+    manager.latest_files = {
+        "top": tmp_path / "topol.top",
+        "gro": tmp_path / "start.gro",
+        "ndx": tmp_path / "index.ndx",
+    }
+    outputdir = tmp_path / "1_md"
+    outputdir.mkdir()
+    files = TaskFiles(manager.latest_files.get, outputdir=outputdir)
+    commands = []
+    monkeypatch.setattr(
+        runmanager, "run_gmx", lambda cmd, outdir: commands.append(cmd)
+    )
+
+    manager._run_md("md", files)
+
+    grompp = [c.split() for c in commands if " grompp " in c]
+    assert len(grompp) == 1
+    args = grompp[0]
+    assert args[args.index("-r") + 1] == str(tmp_path / "start.gro")
+    assert args[args.index("-r") + 1] == args[args.index("-c") + 1]
