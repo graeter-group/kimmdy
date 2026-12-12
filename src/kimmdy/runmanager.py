@@ -1218,8 +1218,11 @@ class RunManager:
             cpt = f"{instance}.cpt"
 
             # running grompp again fails for pulling MD, skip it for restart because it is not necessary
+            # -r: the position restraint reference is the start structure of this MD.
+            # GROMACS >= 2018 needs it when position restraints are defined
+            # and should ignore it if there are none.
             grompp_cmd = (
-                f"{grompp_prefix + ' ' if grompp_prefix else ''}{gmx_alias} grompp -p {top} -c {gro} "
+                f"{grompp_prefix + ' ' if grompp_prefix else ''}{gmx_alias} grompp -p {top} -c {gro} -r {gro} "
                 f"-f {mdp} -n {ndx} -o {instance}.tpr -maxwarn 5"
             )
             # optional files for grompp:
